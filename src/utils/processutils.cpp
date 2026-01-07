@@ -3,11 +3,8 @@
 #ifdef _WIN32
 #include <TlHelp32.h>
 #include <Psapi.h>
-#include <tchar.h>
 #include <winver.h>
 #endif
-
-#include <sstream>
 
 #include "utils/stringutils.h"
 

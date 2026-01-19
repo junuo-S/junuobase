@@ -5,6 +5,7 @@
 #endif
 
 #include <string>
+#include <vector>
 
 #include <junuobase/junuoglobal.h>
 
@@ -31,6 +32,7 @@ JUNUO_BASE_EXPORT BOOL IsMemoryPageWritable(void* address);
 JUNUO_BASE_EXPORT BOOL IsAddressInProcess(HANDLE hProcess, LPCVOID lpAddress);
 JUNUO_BASE_EXPORT DWORD_PTR ByteArrayToAddress(BYTE* byte, size_t pointerLen);
 JUNUO_BASE_EXPORT std::string DecToHex(size_t dec);
+JUNUO_BASE_EXPORT std::vector<uintptr_t> PatternScanAllAddress(DWORD processId, const std::string& patternUtf8, uintptr_t maxAddress, size_t maxCount);
 
 JUNUO_END_NAMESPACE
 JUNUO_END_NAMESPACE

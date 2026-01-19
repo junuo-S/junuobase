@@ -5,10 +5,52 @@
 #include <Psapi.h>
 #include <winver.h>
 #endif
+#include <algorithm>
 
 #include "utils/stringutils.h"
 
 #pragma comment(lib, "version")
+
+static bool IsReadableProtect(DWORD protect)
+{
+	if (protect & PAGE_GUARD) return false;
+	if (protect & PAGE_NOACCESS) return false;
+
+	switch (protect & 0xFF)
+	{
+	case PAGE_READONLY:
+	case PAGE_READWRITE:
+	case PAGE_WRITECOPY:
+	case PAGE_EXECUTE_READ:
+	case PAGE_EXECUTE_READWRITE:
+	case PAGE_EXECUTE_WRITECOPY:
+		return true;
+	default:
+		return false;
+	}
+}
+
+static void FindAllOccurrences(const uint8_t* data, size_t dataSize, const uint8_t* pat, size_t patSize, uintptr_t baseAddress, std::vector<uintptr_t>& outAddrs, size_t maxCount)
+{
+	if (!data || !pat || patSize == 0 || dataSize < patSize)
+		return;
+
+	const uint8_t* cur = data;
+	const uint8_t* end = data + (dataSize - patSize);
+
+	while (cur <= end)
+	{
+		const void* hit = std::search(cur, data + dataSize, pat, pat + patSize);
+		if (hit == data + dataSize) break;
+
+		auto offset = static_cast<size_t>(static_cast<const uint8_t*>(hit) - data);
+		outAddrs.push_back(baseAddress + offset);
+		if (outAddrs.size() >= maxCount)
+			return;
+
+		cur = static_cast<const uint8_t*>(hit) + 1; // 允许重叠匹配
+	}
+}
 
 JUNUO_BEGIN_NAMESPACE_(junuobase)
 JUNUO_BEGIN_NAMESPACE_(utils)
@@ -186,6 +228,58 @@ JUNUO_BASE_EXPORT std::string DecToHex(size_t dec)
 	while (result.length() < 2)
 		result.insert(result.begin(), '0');
 	return result;
+}
+
+JUNUO_BASE_EXPORT std::vector<uintptr_t> PatternScanAllAddress(DWORD processId, const std::string& patternUtf8, uintptr_t maxAddress, size_t maxCount)
+{
+	std::vector<uintptr_t> addresses;
+	if (maxCount == 0) return addresses;
+
+	HANDLE hProcess = ::OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, processId);
+	if (!hProcess) return addresses;
+
+	const std::vector<uint8_t> pat(patternUtf8.begin(), patternUtf8.end());
+
+	uintptr_t nextRegion = 0;
+	MEMORY_BASIC_INFORMATION mbi{};
+
+	while (nextRegion < maxAddress && addresses.size() < maxCount)
+	{
+		SIZE_T q = ::VirtualQueryEx(hProcess, reinterpret_cast<LPCVOID>(nextRegion), &mbi, sizeof(mbi));
+		if (q == 0) break;
+
+		uintptr_t regionBase = reinterpret_cast<uintptr_t>(mbi.BaseAddress);
+		uintptr_t regionEnd = regionBase + static_cast<uintptr_t>(mbi.RegionSize);
+		nextRegion = regionEnd;
+
+		if (regionBase >= maxAddress) break;
+		if (mbi.State != MEM_COMMIT) continue;
+		if (!IsReadableProtect(mbi.Protect)) continue;
+
+		// 如果区域末尾超过 maxAddress，裁剪读取长度
+		SIZE_T toRead = mbi.RegionSize;
+		if (regionEnd > maxAddress)
+			toRead = static_cast<SIZE_T>(maxAddress - regionBase);
+
+		std::vector<uint8_t> buffer;
+		buffer.resize(toRead);
+
+		SIZE_T bytesRead = 0;
+		if (!::ReadProcessMemory(hProcess, reinterpret_cast<LPCVOID>(regionBase),
+			buffer.data(), toRead, &bytesRead) || bytesRead == 0)
+		{
+			continue;
+		}
+
+		FindAllOccurrences(buffer.data(), static_cast<size_t>(bytesRead),
+			pat.data(), pat.size(),
+			regionBase,
+			addresses,
+			maxCount);
+	}
+
+	::CloseHandle(hProcess);
+	return addresses;
 }
 
 JUNUO_END_NAMESPACE

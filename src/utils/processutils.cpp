@@ -6,6 +6,8 @@
 #include <winver.h>
 #endif
 #include <algorithm>
+#include <cstdio>
+#include <vector>
 
 #include "utils/stringutils.h"
 
@@ -77,7 +79,7 @@ JUNUO_BASE_EXPORT DWORD GetProcessIdByName(const wchar_t* pName)
 JUNUO_BASE_EXPORT DWORD_PTR GetModuleAddress(const wchar_t* processName, const wchar_t* dllName)
 {
 	DWORD targetProcessId = GetProcessIdByName(processName);
-	HANDLE hProcess = OpenProcess(PROCESS_ALL_ACCESS, FALSE, targetProcessId);
+	HANDLE hProcess = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, targetProcessId);
 	if (hProcess == NULL)
 		return NULL;
 
@@ -91,9 +93,11 @@ JUNUO_BASE_EXPORT DWORD_PTR GetModuleAddress(const wchar_t* processName, const w
 		if (wcscmp(szModuleName, dllName) == 0)
 		{
 			DWORD_PTR baseAddress = (DWORD_PTR)hModules[i];
+			CloseHandle(hProcess);
 			return baseAddress;
 		}
 	}
+	CloseHandle(hProcess);
 	return NULL;
 }
 
@@ -143,18 +147,16 @@ JUNUO_BASE_EXPORT std::string GetFileVersion(const wchar_t* fileName)
 	int iVerInfoSize = GetFileVersionInfoSizeW(fileName, NULL);
 	if (iVerInfoSize == 0)
 		return version;
-	char* pBuf = new char[iVerInfoSize];
-	if (!pBuf)
-		return version;
-	if (GetFileVersionInfoW(fileName, 0, iVerInfoSize, pBuf))
+	std::vector<char> verInfoBuffer(static_cast<size_t>(iVerInfoSize));
+	if (GetFileVersionInfoW(fileName, 0, iVerInfoSize, verInfoBuffer.data()))
 	{
-		if (VerQueryValueA(pBuf, "\\", (void**)&pVsInfo, &iFileInfoSize))
+		if (VerQueryValueA(verInfoBuffer.data(), "\\", (void**)&pVsInfo, &iFileInfoSize))
 		{
-			sprintf(pBuf, "%d.%d.%d.%d", HIWORD(pVsInfo->dwFileVersionMS), LOWORD(pVsInfo->dwFileVersionMS), HIWORD(pVsInfo->dwFileVersionLS), LOWORD(pVsInfo->dwFileVersionLS));
-			version = pBuf;
+			char versionBuffer[64] = { 0 };
+			std::snprintf(versionBuffer, sizeof(versionBuffer), "%d.%d.%d.%d", HIWORD(pVsInfo->dwFileVersionMS), LOWORD(pVsInfo->dwFileVersionMS), HIWORD(pVsInfo->dwFileVersionLS), LOWORD(pVsInfo->dwFileVersionLS));
+			version = versionBuffer;
 		}
 	}
-	delete[]pBuf;
 	return version;
 }
 
@@ -210,7 +212,7 @@ JUNUO_BASE_EXPORT DWORD_PTR ByteArrayToAddress(BYTE* byte, size_t pointerLen)
 	for (size_t index = 0; index < pointerLen; index++)
 	{
 		long long temp = byte[pointerLen - 1 - index];
-		address |= temp << pointerLen * (pointerLen - 1 - index);
+		address |= static_cast<DWORD_PTR>(temp) << (8 * (pointerLen - 1 - index));
 	}
 	return address;
 }

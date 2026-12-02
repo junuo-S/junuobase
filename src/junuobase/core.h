@@ -8,7 +8,17 @@
 #include <unordered_map>
 #include <vector>
 
-#include "export.h"
+#if defined(JUNUOBASE_BUILD)
+#define JUNUOBASE_API __declspec(dllexport)
+#else
+#define JUNUOBASE_API __declspec(dllimport)
+#endif
+
+#if defined(_MSC_VER)
+// Pimpl members are intentionally private; their types never cross the DLL boundary.
+#pragma warning(push)
+#pragma warning(disable : 4251)
+#endif
 
 /**
  * junuobase core layer: Windows platform primitives, no Qt.
@@ -133,3 +143,7 @@ private:
 	std::unique_ptr<Impl> m_impl;
 };
 }
+
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#endif

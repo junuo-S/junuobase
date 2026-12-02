@@ -1,7 +1,10 @@
-﻿#include "junuobase/qt_gui.h"
+#include "junuobase/qt.h"
 
+#include <QIcon>
+#include <QImage>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPixmap>
 
 namespace junuo::qt::image
 {

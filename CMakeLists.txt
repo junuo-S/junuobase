@@ -16,8 +16,7 @@ junuo_sources(
 	src/qt/text.cpp
 )
 
-junuo_include_directories(./include ./src)
-target_include_directories(junuobase PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+junuo_include_directories(./src)
 junuo_compile_definitions(JUNUOBASE_BUILD)
 junuo_use_packages(Qt6Core Qt6Gui OpenSSL zstd lz4)
 junuo_link_packages(psapi version advapi32)
